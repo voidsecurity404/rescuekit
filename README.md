@@ -1,5 +1,13 @@
 # 🔧 RescueKit
 
+<p align="center">
+  <a href="https://github.com/voidsecurity404/rescuekit/releases"><img src="https://img.shields.io/github/v/release/voidsecurity404/rescuekit?color=2ea043&label=release&sort=semver" alt="Release"></a>
+  <a href="https://github.com/voidsecurity404/rescuekit/actions/workflows/release.yml"><img src="https://github.com/voidsecurity404/rescuekit/actions/workflows/release.yml/badge.svg" alt="Build ISO"></a>
+  <img src="https://img.shields.io/badge/Rust-edition%202024-000000?logo=rust&logoColor=white" alt="Rust">
+  <img src="https://img.shields.io/badge/ISO-Windows%20%7C%20macOS%20%7C%20Linux-2496ED?logo=docker&logoColor=white" alt="Build anywhere">
+  <a href="LICENSE"><img src="https://img.shields.io/badge/license-MIT-blue" alt="MIT License"></a>
+</p>
+
 **Загрузочный «швейцарский нож» для восстановления и сброса паролей** — написан на Rust.
 Загрузите заблокированный или сломанный компьютер (Windows или Linux) с внешней USB/ISO
 и — с разрешения владельца — сбросьте пароль, спасите файлы на флешку, проверьте защиту
@@ -13,8 +21,12 @@
 
 ## 📸 Внешний вид
 
-<!-- Скриншоты снимаются с реальной загрузки (ВМ или тестовый ПК) и кладутся сюда.
-     Подробности и имена файлов — в docs/screenshots/README.md -->
+> Все скриншоты сняты с **реальной загрузки** `rescuekit.iso` (QEMU, одноразовый тестовый
+> диск без личных данных). Интерфейс полностью на русском языке.
+
+<p align="center">
+  <img src="docs/screenshots/demo.gif" alt="Демонстрация меню RescueKit" width="720">
+</p>
 
 | Главное меню | Категория «Пароли и доступ» |
 |---|---|
@@ -263,6 +275,9 @@ src/
 ---
 
 ## ⚖️ Лицензия и ответственность
+
+Код распространяется под лицензией **[MIT](LICENSE)** — используйте, изучайте и
+дорабатывайте свободно, сохраняя указание авторства.
 
 Инструмент предназначен **только** для законного восстановления: на своём оборудовании
 или с письменного разрешения владельца. Авторы не несут ответственности за

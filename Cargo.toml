@@ -2,6 +2,10 @@
 name = "rescuekit"
 version = "0.1.0"
 edition = "2024"
+license = "MIT"
+description = "Bootable recovery & password-reset toolkit written in Rust."
+repository = "https://github.com/voidsecurity404/rescuekit"
+readme = "README.md"
 
 [dependencies]
 libc = "0.2.191"
