@@ -1,0 +1,10 @@
+# Build kontekstini yengil tutamiz — faqat manba, overlay, isocfg kerak.
+target/
+out/
+dist/
+*.iso
+lab/iso/
+lab/*.py
+lab/drive_*.py
+.git/
+.github/

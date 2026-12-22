@@ -1,0 +1,83 @@
+#!/bin/sh
+# RescueKit live muhit — OFFLINE (paketlar ISO ichida /apks da)
+
+# 1) modloop (kernel modullari) — qo'lda mount
+if [ ! -e /lib/modules ] || [ -z "$(ls -A /lib/modules 2>/dev/null)" ]; then
+  for m in /media/*/boot/modloop-virt /media/*/boot/modloop-*; do
+    [ -f "$m" ] || continue
+    mkdir -p /.modloop
+    mount -o loop,ro -t squashfs "$m" /.modloop 2>/dev/null && { rm -rf /lib/modules; ln -sf /.modloop/modules /lib/modules; break; }
+  done
+fi
+
+# 2) Hostname + Loopback + modullar (framebuffer GUI + sichqoncha + fayl tizimlari)
+hostname rescue 2>/dev/null; echo rescue > /etc/hostname 2>/dev/null
+ip link set lo up 2>/dev/null
+# Fayl tizimlari: btrfs (CachyOS/Fedora/openSUSE), xfs, f2fs, exfat, ntfs3, ext4, vfat
+for mod in ntfs3 fuse ext4 vfat btrfs xfs f2fs exfat crc32c libcrc32c zstd lzo \
+           fbcon vmwgfx simpledrm psmouse mousedev evdev uinput usbhid hid_generic; do
+  modprobe $mod 2>/dev/null
+done
+
+# 3) OFFLINE vositalar — /rkapks repozitoriy (faqat kerakli, YENGIL; X/chromium YO'Q)
+for d in /media/*/rkapks; do
+  [ -d "$d/x86_64" ] || continue
+  # Asosiy vositalar (BO'LISHI SHART) — alohida, qolgani buzilmasin
+  apk add --repository "$d" --allow-untrusted \
+    chntpw ntfs-3g fuse3 e2fsprogs e2fsprogs-extra util-linux smartmontools eudev \
+    >/tmp/apk-install.log 2>&1
+  # Professional usta vositalari (bo'lsa) — disk/bo'lim/recovery/boot
+  apk add --repository "$d" --allow-untrusted \
+    ntfs-3g-progs dosfstools btrfs-progs xfsprogs f2fs-tools exfatprogs \
+    parted gptfdisk testdisk ddrescue efibootmgr lm-sensors hdparm lshw \
+    dmidecode rsync cryptsetup lvm2 mdadm pciutils usbutils nvme-cli partclone \
+    >>/tmp/apk-install.log 2>&1 || true
+  # Форензика / аудит / утилиты — To'lqin 1-5 (hammasi v3.21 repo'da mavjud)
+  # hivex = Windows реестр (reglookup o'rniga); binwalk/rootkit/SAM-xesh — o'z kodimizda
+  apk add --repository "$d" --allow-untrusted \
+    coreutils file gnupg openssl p7zip nano lsof xz unzip hivex yara john clamav clamav-libs \
+    >>/tmp/apk-install.log 2>&1 || true
+  break
+done
+
+# 3b) ClamAV offline baza (USB'dagi clamdb/ ni /var/lib/clamav ga bog'laymiz)
+for d in /media/*/clamdb /run/media/*/clamdb; do
+  [ -d "$d" ] || continue
+  mkdir -p /var/lib/clamav
+  cp "$d"/*.cvd "$d"/*.cld /var/lib/clamav/ 2>/dev/null || true
+  break
+done
+
+# 4) input (sichqoncha) uchun udev
+rc-service udev start 2>/dev/null || { udevd -d 2>/dev/null; udevadm trigger 2>/dev/null; udevadm settle 2>/dev/null; }
+
+# 5) LOG bo'limi (RKLOGS, vfat) — udev kechikishiga 10 urinish, mountpoint tasdiqlanadi
+mkdir -p /mnt/rklogs
+i=0
+while [ $i -lt 10 ]; do
+  mountpoint -q /mnt/rklogs && break
+  RKDEV=$(findfs LABEL=RKLOGS 2>/dev/null)
+  [ -n "$RKDEV" ] || RKDEV=$(blkid -L RKLOGS 2>/dev/null)
+  [ -n "$RKDEV" ] || RKDEV=$(readlink -f /dev/disk/by-label/RKLOGS 2>/dev/null)
+  if [ -n "$RKDEV" ]; then
+    mount -t vfat "$RKDEV" /mnt/rklogs 2>/dev/null && mountpoint -q /mnt/rklogs && break
+    mount "$RKDEV" /mnt/rklogs 2>/dev/null && mountpoint -q /mnt/rklogs && break
+  fi
+  i=$((i+1)); sleep 1
+done
+# Boot tashxisini darhol yozamiz (TUI ishga tushmasa ham qoladi)
+if mountpoint -q /mnt/rklogs; then
+  { echo "==== rescuekit.start, uptime=$(cut -d' ' -f1 /proc/uptime)s ===="
+    echo "RKLOGS dev: ${RKDEV:-topilmadi}"
+    echo "fb0: $(cat /sys/class/graphics/fb0/virtual_size 2>/dev/null || echo yoq)"
+    echo "yuklangan fs: $(grep -hE 'btrfs|ext4|xfs|f2fs|ntfs3|vfat|fuse' /proc/filesystems | tr '\n' ' ')"
+    echo "apk (asosiy): $(tail -1 /tmp/apk-install.log 2>/dev/null)"
+    echo "--- blkid ---"; blkid 2>/dev/null
+    echo "--- lsblk ---"; lsblk -o NAME,SIZE,FSTYPE,LABEL,TYPE 2>/dev/null
+    echo "--- yuklangan modullar ---"; lsmod 2>/dev/null | grep -E 'btrfs|ext4|xfs|f2fs|ntfs|vfat|fuse' || echo '(yo_q)'
+    echo "======================================"
+  } >> /mnt/rklogs/boot.log 2>&1
+fi
+
+touch /run/rk-ready
+exit 0

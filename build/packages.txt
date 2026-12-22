@@ -1,0 +1,56 @@
+# RescueKit offline paket ro'yxati (yagona manba).
+# build vaqtida `apk fetch --recursive` shu ro'yxat + barcha bog'liqliklarini
+# /rkapks ga yuklaydi. Bu ro'yxat lab/overlay/etc/local.d/rescuekit.start
+# dagi `apk add` ro'yxati bilan bir xil bo'lishi SHART.
+# '#' bilan boshlangan va bo'sh qatorlar e'tiborga olinmaydi.
+
+# — Asosiy (bo'lishi shart): parol-reset, NTFS, fayl tizimlari —
+chntpw
+ntfs-3g
+fuse3
+e2fsprogs
+e2fsprogs-extra
+util-linux
+smartmontools
+eudev
+
+# — Usta vositalari: disk / bo'lim / recovery / boot —
+ntfs-3g-progs
+dosfstools
+btrfs-progs
+xfsprogs
+f2fs-tools
+exfatprogs
+parted
+gptfdisk
+testdisk
+ddrescue
+efibootmgr
+lm-sensors
+hdparm
+lshw
+dmidecode
+rsync
+cryptsetup
+lvm2
+mdadm
+pciutils
+usbutils
+nvme-cli
+partclone
+
+# — Forензика / audit / utilita —
+coreutils
+file
+gnupg
+openssl
+p7zip
+nano
+lsof
+xz
+unzip
+hivex
+yara
+john
+clamav
+clamav-libs

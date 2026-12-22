@@ -1,0 +1,61 @@
+name: Build & Release ISO
+
+# Teg (v*) qo'yilganda ISO yasab Release'ga biriktiradi.
+# Qo'lda ham ishga tushirish mumkin (workflow_dispatch) — artefakt sifatida.
+on:
+  push:
+    tags: ['v*']
+  workflow_dispatch:
+
+# Loyiha backup repo'sining home-rescuekit/ ichida bo'lsa, shu yo'lni ishlatadi;
+# agar alohida repo'ning ildizida bo'lsa — "." ga o'zgartiring.
+env:
+  PROJECT_DIR: home-rescuekit
+
+permissions:
+  contents: write   # Release yaratish uchun
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Loyiha papkasini aniqlash
+        id: dir
+        run: |
+          if [ -f "${PROJECT_DIR}/build/Dockerfile" ]; then
+            echo "path=${PROJECT_DIR}" >> "$GITHUB_OUTPUT"
+          else
+            echo "path=." >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: ISO build (Docker)
+        working-directory: ${{ steps.dir.outputs.path }}
+        run: |
+          mkdir -p out
+          DOCKER_BUILDKIT=1 docker build \
+            -f build/Dockerfile \
+            --target artifact \
+            --output type=local,dest=out \
+            .
+
+      - name: SHA256
+        working-directory: ${{ steps.dir.outputs.path }}
+        run: cd out && sha256sum rescuekit.iso | tee rescuekit.iso.sha256
+
+      - name: Artefakt (har build)
+        uses: actions/upload-artifact@v4
+        with:
+          name: rescuekit-iso
+          path: |
+            ${{ steps.dir.outputs.path }}/out/rescuekit.iso
+            ${{ steps.dir.outputs.path }}/out/rescuekit.iso.sha256
+
+      - name: Release (faqat teg)
+        if: startsWith(github.ref, 'refs/tags/')
+        uses: softprops/action-gh-release@v2
+        with:
+          files: |
+            ${{ steps.dir.outputs.path }}/out/rescuekit.iso
+            ${{ steps.dir.outputs.path }}/out/rescuekit.iso.sha256
