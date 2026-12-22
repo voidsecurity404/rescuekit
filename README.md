@@ -1,61 +1,191 @@
 # 🔧 RescueKit
 
-Bootable **recovery / parol-reset "Shvetsariya pichog'i"** — Rust'da yozilgan.
-Bloklangan yoki buzilgan kompyuterni (Windows yoki Linux) tashqi USB/ISO'dan
-yuklab, egasining ruxsati bilan: parolni ochish, fayllarni USB ga saqlash,
-disk himoyasini tekshirish.
+**Загрузочный «швейцарский нож» для восстановления и сброса паролей** — написан на Rust.
+Загрузите заблокированный или сломанный компьютер (Windows или Linux) с внешней USB/ISO
+и — с разрешения владельца — сбросьте пароль, спасите файлы на флешку, проверьте защиту
+диска, почините загрузку, проведите диагностику и форензику.
 
-> ⚠️ **Faqat qonuniy foydalanish uchun.** O'zingning mashinang, o'z laboratoriyang
-> yoki **egasining yozma ruxsati** bilan (IT/recovery ishi). Ruxsatsiz begona
-> kompyuterga kirish — jinoyat.
+> ⚠️ **Только для законного использования.** Своя машина, своя лаборатория или
+> **письменное разрешение владельца** (ИТ/восстановление данных). Несанкционированный
+> доступ к чужому компьютеру — преступление.
 
-## Nega bu ishlaydi?
+---
 
-Operatsion tizim **o'chiq** bo'lganda, uning parol va ruxsat qoidalari kuchga
-kirmaydi. Tashqi tizimdan yuklab, ichki diskni oddiy fayl sifatida ko'ramiz.
-**Lekin** disk to'liq shifrlangan bo'lsa (BitLocker / LUKS), kalitsiz hech narsa
-ko'rinmaydi — bu to'g'ri himoya. RescueKit buni ham ko'rsatadi.
+## 📸 Внешний вид
 
-## Imkoniyatlar (tig'lar)
+<!-- Скриншоты снимаются с реальной загрузки (ВМ или тестовый ПК) и кладутся сюда.
+     Подробности и имена файлов — в docs/screenshots/README.md -->
 
-| # | Funksiya | Tavsif |
-|---|----------|--------|
-| 🧠 | **OS avtomatik tanish** | Barcha disklarni skanlab, Windows / Linux / dual-boot / EFI ni aniqlaydi (btrfs `@` subvolume'ni ham) |
-| 🔑 | **Linux parol reset** | `/etc/shadow` dagi parolni bo'shatadi, zaxira saqlaydi |
-| 🔑 | **Windows parol reset** | `chntpw` orqali SAM registry'dan parolni o'chiradi |
-| 💾 | **Fayl recovery** | Foydalanuvchi papkalarini (uy, Users) topib, USB ga ko'chiradi |
-| 🔒 | **Himoya tekshiruvi** | LUKS / BitLocker / Secure Boot / TPM holatini ko'rsatadi |
+| Главное меню | Категория «Пароли и доступ» |
+|---|---|
+| ![Главное меню](docs/screenshots/01-main.png) | ![Пароли и доступ](docs/screenshots/02-passwords.png) |
 
-Barcha operatsiyalar **tirik tizim (`/`) ni o'zgartirmaslik** himoyasi bilan.
+| Проводник → копирование на USB | Проверка защиты (LUKS/Secure Boot/TPM) |
+|---|---|
+| ![Проводник](docs/screenshots/03-browser.png) | ![Защита](docs/screenshots/04-protect.png) |
 
-## Ishlatish
+---
 
-```bash
-sudo rescuekit            # interaktiv menyu
-sudo rescuekit scan       # bir martalik disk hisoboti
-```
+## 💡 Почему это работает?
 
-Skriptli (avtomatlashtirish / test):
-```bash
-rescuekit reset-linux /dev/sda1 username
-rescuekit win-reset  /dev/sda2 ntfs Administrator
-rescuekit copy-out   /dev/sda1 ext4 home/user /mnt/usb
-```
+Когда операционная система **выключена**, её правила паролей и доступа не действуют.
+Загрузившись с внешней системы, мы видим внутренний диск как обычные файлы и правим их
+напрямую. **Но** если диск полностью зашифрован (BitLocker / LUKS), без ключа ничего не
+видно — это правильная защита, и RescueKit честно это показывает.
 
-## Yuklab olish (tayyor ISO)
+**Главный принцип безопасности:** все операции защищены правилом
+**«никогда не менять живую (работающую) систему `/`»**, а записи на съёмные носители
+всегда сбрасываются на диск (`sync`), чтобы данные не потерялись при извлечении USB.
 
-Har release'da `rescuekit.iso` avtomatik yasaladi va **Releases** sahifasiga
-qo'yiladi. Build qilishni xohlamasangiz — o'shandan yuklab oling va fleshkaga yozing:
+---
+
+## 🧰 Используемые технологии
+
+| Слой | Технология |
+|------|-----------|
+| **Язык** | Rust (edition 2024), статический **musl**-бинарь. Рантайм-зависимость всего одна — `libc`; `serde`/`serde_json` для разбора вывода `lsblk`. |
+| **Интерфейс** | Собственный полноэкранный **TUI на termios** (raw-режим) + ANSI. Работает в **любой** консоли при любом разрешении — без фреймбуфера, GPU и графического сервера. Длинные операции идут в фоновом потоке (`std::sync::mpsc`) со спиннером, интерфейс не «зависает». |
+| **Основа ISO** | **Alpine Linux 3.21** (virt), live-режим: apkovl-overlay, offline apk-репозиторий `/rkapks`, modloop (squashfs), ядро `-virt`. |
+| **Внешние инструменты в ISO** | `chntpw` (SAM Windows), `ntfs-3g`/`ntfs3`, `e2fsprogs`, `btrfs-progs`, `xfsprogs`, `f2fs-tools`, `exfatprogs`, `dosfstools`, `cryptsetup` (LUKS), `lvm2`, `mdadm`, `parted`/`sfdisk`/`gptfdisk`, `testdisk`/`photorec`, `ddrescue`, `partclone`, `smartmontools`, `hdparm`, `nvme-cli`, `efibootmgr`, `lshw`/`dmidecode`/`pciutils`/`usbutils`, `clamav`, `yara`, `john`, `hivex`, `gnupg`, `openssl`, `p7zip`. |
+| **Сборка ISO** | `xorriso` (ремастеринг), полностью **контейнеризована (Docker/Podman)** — одинаково на Windows, macOS и Linux. |
+| **CI/CD** | GitHub Actions — ISO собирается и прикрепляется к Release по тегу `v*`. |
+
+**Принцип архитектуры:** логика и монтирование разделены — тяжёлая логика написана как
+**чистые функции** (тестируются без монтирования), ввод-вывод — тонкий слой над ними.
+Поэтому код легко и надёжно тестируется (**34 модульных теста**).
+
+---
+
+## 🗂️ Что умеет — все функции
+
+Интерфейс разбит на категории (левая панель). Ниже — полный список.
+
+### ⚡ Быстрый старт
+Самые частые задачи одним выбором — для тех, кто не уверен, с чего начать:
+«Забыл пароль Windows/Linux», «Спасти мои файлы на USB», «Проверить защиту ПК»,
+«Диагностика компьютера», «Сохранить журнал на USB».
+
+### 🔑 Пароли и доступ
+| Функция | Что делает |
+|---------|-----------|
+| **Сброс пароля Linux** | Очищает пароль пользователя в `/etc/shadow` — вход станет без пароля. Создаётся резерв `shadow.rescuekit.bak`. Любой дистрибутив (ext4/btrfs/xfs/f2fs). |
+| **Сброс пароля Windows** | Очищает пароль учётки через реестр **SAM** (`chntpw`). Все версии: XP / 7 / 8 / 10 / 11 / Server. |
+| **Windows: сделать админом** | Делает выбранного пользователя администратором и разблокирует/включает его. |
+| **Windows: вкл/разблокировать** | Включает и разблокирует заблокированную или отключённую учётную запись. |
+| **Windows: вкл Администратора** | Включает встроенного «Администратора» (RID 500, обычно отключён) и очищает его пароль. |
+| **Windows: учётки SAM** | Показывает учётные записи из SAM (RID, админ, блокировка) — для аудита. |
+| **Linux: новый админ** | Создаёт нового пользователя с правами sudo/wheel (без пароля). |
+| **Linux: хеши (аудит)** | Читает хеши паролей из `/etc/shadow` для офлайн-аудита (John the Ripper). |
+| **Поиск секретов** | Ищет сохранённые пароли Wi-Fi (NetworkManager), SSH-ключи и пути к паролям браузеров. |
+
+### 💽 Диск и разделы
+| Функция | Что делает |
+|---------|-----------|
+| **Здоровье диска** / **Самотест SMART** / **Здоровье NVMe** | Состояние SMART, короткий самотест, SMART-журнал NVMe. |
+| **Таблица разделов** | `sfdisk`/`lsblk` — разметка диска. |
+| **Использование диска** | Сколько места занимают папки верхнего уровня. |
+| **Монтировать (ro / rw)** / **Размонтировать** | Подключить раздел в `/mnt/rk-…` (чтение или запись) и отключить. |
+| **Открыть LUKS** | Открывает зашифрованный LUKS-раздел по паролю. |
+| **Форматировать** ⚠️ | Форматирует раздел: ext4/ntfs/vfat/btrfs/xfs/f2fs — **все данные стираются**. |
+| **Проверить ФС** | Проверка и ремонт: `fsck`/`ntfsfix`/`btrfs`/`xfs`. |
+| **Поиск бэд-блоков** | Ищет повреждённые секторы (только чтение, безопасно). |
+| **Безопасная очистка** ⚠️ | Затирает весь раздел нулями — восстановить нельзя. |
+| **Тест скорости** | Измеряет скорость чтения (`hdparm`). |
+| **Создать / Удалить / Изменить раздел** ⚠️ | `sfdisk`/`parted` — работа с таблицей разделов. |
+| **Клонировать диск** ⚠️ | `dd`: источник → приёмник (приёмник полностью перезаписывается). |
+| **Создать образ** / **Восстановить образ** | Раздел → файл `.img` и обратно. |
+
+### 🥾 Загрузка
+| Функция | Что делает |
+|---------|-----------|
+| **Восстановить GRUB** | `chroot` в целевую систему и переустановка GRUB — универсально для всех дистрибутивов (BIOS/EFI). |
+| **Починить загрузку Windows** | `ntfsfix`, удаление `hiberfil.sys` (отключает «быстрый запуск»), проверка EFI-загрузчика. |
+| **Пересоздать initramfs** | `mkinitcpio`/`dracut`/`update-initramfs` внутри целевой системы — после смены ядра или сбоя. |
+| **Проверить /etc/fstab** | Показывает fstab и проверяет, существуют ли указанные UUID/разделы. |
+| **Войти в систему (chroot)** | Открывает командную строку целевой ОС — можно выполнять команды внутри неё. |
+| **Записи EFI** / **Удалить запись EFI** | `efibootmgr` — просмотр и удаление пунктов загрузки. |
+
+### 📁 Данные
+| Функция | Что делает |
+|---------|-----------|
+| **Проводник** | Монтирует раздел (только чтение), ходит по папкам целевой ОС, отмечает файлы/папки и **копирует на флешку** (флешка ищется автоматически, файлы ложатся в папку `RESCUED`). |
+| **Копировать папки на USB** | Тот же проводник с авто-поиском флешки. |
+| **Carving удалённых** | Восстанавливает удалённые файлы по сигнатурам (`photorec`). |
+| **Восстановить раздел** | Анализ потерянных разделов (`testdisk`). |
+| **Спасти сбойный диск** | Клонирует диск, пропуская ошибки чтения (`ddrescue`). |
+| **Корзина Windows** | Показывает содержимое `$Recycle.Bin`. |
+| **Анализ файла (binwalk)** | Ищет вложенные файлы/сигнатуры внутри файла (собственная реализация, без внешних зависимостей). |
+| **Сканировать LVM / RAID** | `pvs`/`vgs`/`mdadm` — тома и массивы. |
+
+### 🔬 Форензика
+| Функция | Что делает |
+|---------|-----------|
+| **Хеш файла/папки** | MD5/SHA1/SHA256. |
+| **Строки из файла** | Печатаемые строки (`strings`). |
+| **Hex-просмотр файла** | Шестнадцатеричный вид. |
+| **Таймлиния файлов** | Временная шкала по времени изменения. |
+| **Журналы Linux** | `/var/log`. |
+| **Журналы Windows** | Находит `.evtx`/`.evt`. |
+| **Автозапуск** | Персистентность: cron, systemd, автозагрузка Windows, ключи Run. |
+| **История команд/USB** | `bash`/`zsh` history и история подключений USB. |
+| **Реестр Windows** | Сводка реестра (версия, автозапуск, программы) через `hivex`. |
+
+### 🛡️ Аудит
+| Функция | Что делает |
+|---------|-----------|
+| **Антивирус ClamAV** | Сканирует раздел на вредоносное ПО (офлайн-база сигнатур). |
+| **YARA-правила** | Сканирование по правилам YARA. |
+| **Поиск руткитов** | Эвристика: `ld.so.preload`, лишние UID-0, известные артефакты, SUID в tmp/dev. |
+| **SUID / world-writable** | Находит опасные права доступа. |
+| **Целостность пакетов** | Проверка пакетов (`rpm`/`debsums`/`pacman`) внутри целевой ОС. |
+| **Аудит хешей (John)** | Офлайн-подбор слабых паролей из файла хешей. |
+
+### 🩺 Диагностика
+| Функция | Что делает |
+|---------|-----------|
+| **Отчёт об оборудовании** | `lshw`/`dmidecode`/`pci`/`usb`. |
+| **Датчики температуры** | `lm-sensors` / thermal. |
+| **Сеть** | Пассивно: интерфейсы/IP/маршруты/DNS. Ничего не включает. |
+| **Проверка защиты** | LUKS/BitLocker-шифрование, Secure Boot, TPM. |
+
+### 🖥️ Система
+| Функция | Что делает |
+|---------|-----------|
+| **Сведения о системе** | CPU, RAM, прошивка, диски. |
+| **Список дисков** | Диски + краткий SMART. |
+| **Полный отчёт** | Система+диски+сеть+защита+оборудование → журнал RKLOGS. |
+| **Сохранить журнал на USB** | Копирует журналы диагностики на флешку — чтобы показать специалисту. |
+
+### 🧩 Утилиты
+| Функция | Что делает |
+|---------|-----------|
+| **Текстовый редактор** | `nano`/`vi`. |
+| **Распаковать / Создать архив** | tar/zip/7z/gz/xz. |
+| **Зашифровать / Расшифровать файл** | `gpg`/`openssl`. |
+| **Кодировать / Декодировать** | base64 / hex. |
+| **Генератор паролей** | Случайный надёжный пароль и его хеши. |
+
+### 🚪 Выход
+**Выйти в консоль** · **Перезагрузка** · **Выключение**.
+
+---
+
+## ⬇️ Скачать готовый ISO
+
+Каждый релиз собирает `rescuekit.iso` автоматически и кладёт на страницу **Releases**.
+Если не хотите собирать сами — скачайте оттуда и запишите на флешку:
 
 - **Linux:** `sudo dd if=rescuekit.iso of=/dev/sdX bs=4M status=progress conv=fsync; sync`
-- **Windows / macOS:** [balenaEtcher](https://etcher.balena.io/) yoki Rufus (ISO → USB)
+- **Windows / macOS:** [balenaEtcher](https://etcher.balena.io/) или Rufus (ISO → USB)
 
-SHA256 ni `rescuekit.iso.sha256` bilan tekshiring.
+Проверьте контрольную сумму файлом `rescuekit.iso.sha256`.
 
-## O'zi build qilish (rescuekit.iso)
+---
 
-Yagona talab — **Docker** (yoki Podman). Windows, macOS va Linux'da **bir xil**
-ishlaydi, chunki hamma narsa konteyner ichida yig'iladi (toolchain o'rnatish shart emas):
+## 🛠️ Собрать ISO самому
+
+Единственное требование — **Docker** (или Podman). Работает **одинаково** на Windows,
+macOS и Linux, потому что вся сборка идёт внутри контейнера (ставить тулчейн не нужно):
 
 ```bash
 # Linux / macOS:
@@ -65,36 +195,75 @@ ishlaydi, chunki hamma narsa konteyner ichida yig'iladi (toolchain o'rnatish sha
 powershell -ExecutionPolicy Bypass -File .\build.ps1
 ```
 
-Natija: **`out/rescuekit.iso`**. Build vaqtida internet kerak (Alpine bazaviy ISO +
-offline paketlar yuklanadi); natija esa to'liq **offline** ishlaydigan ISO.
+Результат: **`out/rescuekit.iso`**. Во время сборки нужен интернет (скачиваются базовый
+ISO Alpine + offline-пакеты); готовый ISO работает полностью **офлайн**.
 
-Ichida nima bo'layotganini ko'rish uchun: [`build/Dockerfile`](build/Dockerfile).
-Qotirilgan bazaviy ISO versiyasi va SHA256 — qayta-tiklanadigan (reproducible) build uchun.
+Как всё устроено внутри — см. [`build/Dockerfile`](build/Dockerfile) (двухэтапная сборка:
+бинарь в `rust:alpine`, ISO в `alpine:3.21`). Версия базового ISO и его SHA256
+зафиксированы — сборка воспроизводима.
 
-## Dasturchi uchun (faqat binar)
+---
+
+## 🚀 Использование
+
+**Интерактивно (меню):**
+```bash
+sudo rescuekit            # полноэкранное меню (запускается автоматически при загрузке ISO)
+```
+Навигация: `↑↓` — выбор, `Enter`/`→` — открыть, `←`/`Esc` — назад, `O` — справка,
+`/` — поиск, `Q` — выход. В опасных действиях по умолчанию выделена «Отмена».
+
+**Скриптом (автоматизация / тест):**
+```bash
+rescuekit scan                               # разовый отчёт по дискам
+rescuekit reset-linux /dev/sda1 username     # сброс пароля Linux
+rescuekit win-reset  /dev/sda2 ntfs Administrator   # сброс пароля Windows
+rescuekit copy-out   /dev/sda1 ext4 home/user /mnt/usb   # копирование файлов
+```
+(полный список подкоманд — в `src/main.rs`).
+
+---
+
+## 🧪 Тесты
+
+- **34 модульных теста** — чистая логика (правка паролей, распознавание ОС, копирование,
+  разбор `blkid`/`/proc/mounts`, имена разделов NVMe и т.д.) проверяется без монтирования.
+- **VM-интеграция** (`lab/`) — в реальной виртуальной машине через серийную консоль,
+  полностью автоматически: сброс пароля Linux на настоящем диске — **PASS**.
 
 ```bash
-cargo build --release          # musl statik binar (Alpine muhitida)
-cargo test --release           # 34 unit test
+cargo test --release
 ```
 
-## Test
+---
 
-- **34 unit test** — sof mantiq (parol tahrir, OS tanish, nusxa) mount'siz tekshiriladi
-- **VM integratsiya** (`lab/`) — haqiqiy VirtualBox VM ichida serial-konsol orqali
-  to'liq avtomatik: Linux reset real diskda **PASS**
-
-## Arxitektura
+## 🏗️ Архитектура
 
 ```
 src/
-  detect.rs    OS tanish "miyasi" (lsblk + imzolar)
-  menu.rs      interaktiv dasta
-  reset.rs     Linux parol reset
-  winreset.rs  Windows parol reset (chntpw)
-  recover.rs   fayl recovery
-  protect.rs   himoya tekshiruvi
+  main.rs       точка входа: TUI или CLI-подкоманды
+  tui.rs        полноэкранный двухпанельный интерфейс (termios + ANSI)
+  menu.rs       текстовое меню (запасной режим для не-TTY)
+  detect.rs     «мозг» распознавания ОС (lsblk + сигнатуры, btrfs @-subvolume)
+  reset.rs      сброс пароля Linux (/etc/shadow), новый пользователь
+  winreset.rs   сброс пароля Windows (SAM через chntpw)
+  recover.rs    восстановление файлов (копирование папок пользователя)
+  browse.rs     файловый проводник + копирование на USB
+  protools.rs   диск/раздел/загрузка/chroot (dd, sfdisk, xorriso-набор)
+  forensics.rs  таймлиния, журналы, автозапуск, реестр
+  audit.rs      ClamAV, YARA, руткиты, SUID, целостность
+  secrets.rs    поиск секретов, хеши Linux
+  protect.rs    проверка защиты (LUKS/BitLocker/Secure Boot/TPM)
+  disk.rs net.rs sysinfo.rs util.rs rklog.rs   диагностика и утилиты
 ```
 
-Dizayn tamoyili: **mantiq va mount ajratilgan** — og'ir mantiq sof funksiya,
-I/O esa ustida yupqa qatlam. Shuning uchun test qilish oson va ishonchli.
+**Дизайн:** логика и монтирование разделены — тяжёлая логика это чистые функции,
+ввод-вывод тонким слоем сверху. Поэтому тестировать легко и надёжно.
+
+---
+
+## ⚖️ Лицензия и ответственность
+
+Инструмент предназначен **только** для законного восстановления: на своём оборудовании
+или с письменного разрешения владельца. Авторы не несут ответственности за
+несанкционированное использование.
